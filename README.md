@@ -172,22 +172,25 @@ scrape_configs:
 
 **3 consultas PromQL de infraestructura:**
 
+<img width="1905" height="851" alt="image" src="https://github.com/user-attachments/assets/598edf4f-e161-4380-8af8-908e12429bc7" />
+
 1. **CPU de la instancia** (demuestra que nunca superó el 46-71% durante el incidente):
 ```promql
 100 - (avg by (instance) (rate(node_cpu_seconds_total{job="node_exporter_andysmotors_ev3", mode="idle"}[2m])) * 100)
 ```
+<img width="1543" height="939" alt="image" src="https://github.com/user-attachments/assets/10a3308d-fb83-4edc-9bef-7f8cb7a3b196" />
 
 2. **Disponibilidad técnica por servicio** (SLI de disponibilidad, SLO ≥ 99,5%):
 ```promql
 (sum by (servicio) (rate(http_requests_total{status_code!~"5.."}[2m])) / sum by (servicio) (rate(http_requests_total[2m]))) * 100
 ```
+<img width="1535" height="911" alt="image" src="https://github.com/user-attachments/assets/0e5a3845-59a5-4376-a54a-d2acd3aa50da" />
 
 3. **Latencia p95 por servicio** (SLI de latencia, SLO ≤ 2 s / SLA ≤ 3 s):
 ```promql
 histogram_quantile(0.95, sum by (le, servicio) (rate(http_request_duration_seconds_bucket[2m])))
 ```
-
-`[PENDIENTE: capturas de las 3 consultas ejecutadas + el Dashboard AC-1 completo]`
+<img width="1547" height="927" alt="image" src="https://github.com/user-attachments/assets/6cd019c4-4c11-4bee-9878-13e274f6b039" />
 
 ### 4.3 Instrumentación y Logs
 
@@ -203,12 +206,15 @@ Los logs de las seis plataformas (`/var/log/andysmotors/*.log`) se centralizan e
 
 **Consulta de Logs Insights:**
 ```
+SOURCE "/andysmotors/evaluacion3/aplicaciones" START=-1h END=0s |
 fields @timestamp, servicio, nivel, mensaje, sucursal, cliente_nombre
 | filter mensaje = "agendamiento descartado sin persistir"
 | sort @timestamp desc
 ```
 
-`[PENDIENTE: captura del Log Group con su stream, y de la consulta de Logs Insights ejecutada]`
+Captura del Log Group con su stream, y de la consulta de Logs Insights ejecutada:
+<img width="1879" height="936" alt="image" src="https://github.com/user-attachments/assets/c3f85523-b5cb-4a14-94fb-052470fd0258" />
+<img width="734" height="774" alt="image" src="https://github.com/user-attachments/assets/8a634757-b8a0-43ab-9267-8909f03ff345" />
 
 ### 4.4 Alarmas y Notificaciones
 
