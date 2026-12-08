@@ -227,8 +227,10 @@ Captura del Log Group con su stream, y de la consulta de Logs Insights ejecutada
 durante ~3 minutos. La alarma transicionó de `OK` a `ALARM` en el ciclo de evaluación siguiente, y
 la notificación llegó correctamente al correo suscrito.
 
-`[PENDIENTE: capturas de la configuración del filtro, de la alarma, del historial OK→ALARM, y
-del correo recibido]`
+<img width="1047" height="692" alt="image" src="https://github.com/user-attachments/assets/b7f588b3-3ebe-4edb-a83a-1aa496422d0f" />
+<img width="1457" height="344" alt="image" src="https://github.com/user-attachments/assets/d11f88d1-5491-4e89-b43c-349f90383bf1" />
+<img width="1495" height="869" alt="image" src="https://github.com/user-attachments/assets/6a2328d2-d83f-43c1-a814-78f593bb94c7" />
+<img width="1740" height="692" alt="image" src="https://github.com/user-attachments/assets/f16691e5-f7b8-44ab-9aad-d159260327a8" />
 
 ### 4.5 Estrategia FinOps
 
@@ -247,8 +249,30 @@ instancia de monitoreo, Log Group, alarma, tópico SNS y dashboard unificado de 
 mediante AWS CLI, y se validó en la consola de cada servicio. La auditoría vía Resource Groups
 Tagging API confirmó los 6 recursos correctamente etiquetados con `Proyecto=ADY1103-EFT-AndysMotors`.
 
-`[PENDIENTE: capturas de validación en consola (EC2, CloudWatch, SNS) + captura del bloqueo de
-Tag Editor, si ocurrió]`
+EC2 andys-motors-ev3:
+<img width="1167" height="531" alt="image" src="https://github.com/user-attachments/assets/255eb266-0dac-41dc-a669-5726b66885cb" />
+
+EC2 monitoreo-andys-motors:
+<img width="1170" height="447" alt="image" src="https://github.com/user-attachments/assets/204d5019-d484-4512-b10a-a9dd0adf2b67" />
+
+Log group:
+<img width="1163" height="528" alt="image" src="https://github.com/user-attachments/assets/8bd51925-cc50-4956-a00f-11d2c640b826" />
+
+Alarma CloudWatch:
+<img width="1288" height="852" alt="image" src="https://github.com/user-attachments/assets/2592b2d1-709a-4814-9e92-55ace9a7ce29" />
+
+SNS:
+<img width="1491" height="563" alt="image" src="https://github.com/user-attachments/assets/0cb74331-5e27-4879-a57b-920b06b339a7" />
+
+Dashboard en CloudWatch:
+<img width="1915" height="696" alt="image" src="https://github.com/user-attachments/assets/b8573d22-9ca4-4864-946b-deb7c99a3f2a" />
+
+Bloqueo del TagEditor:
+<img width="1606" height="366" alt="image" src="https://github.com/user-attachments/assets/6c884c19-972d-4355-b838-4ab36181cf00" />
+
+Auditoría final de los recursos taggeados:
+<img width="1167" height="264" alt="image" src="https://github.com/user-attachments/assets/4ac5b92c-a09d-4d7a-a8d6-b26fdfaaff9b" />
+
 
 **Cost Allocation Tags:** se intentó agrupar el gasto real de la cuenta por la etiqueta
 `CentroDeCostos` mediante `aws ce get-cost-and-usage --group-by Type=TAG,Key=CentroDeCostos`. El
