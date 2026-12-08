@@ -169,10 +169,11 @@ scrape_configs:
 <img width="1880" height="916" alt="image" src="https://github.com/user-attachments/assets/6cddbf8b-cb71-4be2-98de-55e489a699c4" />
 
 
-
-**3 consultas PromQL de infraestructura:**
+**Dashboard en Grafana 1. "Infraestructura y Rendimiento Técnico":**
 
 <img width="1905" height="851" alt="image" src="https://github.com/user-attachments/assets/598edf4f-e161-4380-8af8-908e12429bc7" />
+
+**3 consultas PromQL de infraestructura:**
 
 1. **CPU de la instancia** (demuestra que nunca superó el 46-71% durante el incidente):
 ```promql
@@ -191,6 +192,11 @@ scrape_configs:
 histogram_quantile(0.95, sum by (le, servicio) (rate(http_request_duration_seconds_bucket[2m])))
 ```
 <img width="1547" height="927" alt="image" src="https://github.com/user-attachments/assets/6cd019c4-4c11-4bee-9878-13e274f6b039" />
+
+**Dashboard en Grafana 2. "Observabilidad de Negocio":**
+
+<img width="1878" height="803" alt="image" src="https://github.com/user-attachments/assets/a3f3c007-236a-4270-9f8e-cd048fc20aa6" />
+
 
 ### 4.3 Instrumentación y Logs
 
@@ -227,9 +233,16 @@ Captura del Log Group con su stream, y de la consulta de Logs Insights ejecutada
 durante ~3 minutos. La alarma transicionó de `OK` a `ALARM` en el ciclo de evaluación siguiente, y
 la notificación llegó correctamente al correo suscrito.
 
+Filtro métrico:
 <img width="1047" height="692" alt="image" src="https://github.com/user-attachments/assets/b7f588b3-3ebe-4edb-a83a-1aa496422d0f" />
+
+Historial de la alarma:
 <img width="1457" height="344" alt="image" src="https://github.com/user-attachments/assets/d11f88d1-5491-4e89-b43c-349f90383bf1" />
+
+Detalles de la alarma:
 <img width="1495" height="869" alt="image" src="https://github.com/user-attachments/assets/6a2328d2-d83f-43c1-a814-78f593bb94c7" />
+
+Notificación de la alarma:
 <img width="1740" height="692" alt="image" src="https://github.com/user-attachments/assets/f16691e5-f7b8-44ab-9aad-d159260327a8" />
 
 ### 4.5 Estrategia FinOps
@@ -296,27 +309,31 @@ económicos de la sección 4.2 del post-mortem:
 
 Costo mensual estimado de la observabilidad (metodología EP4, precios de lista CloudWatch):
 
-`[PENDIENTE: completar la tabla con los resultados de:
-aws cloudwatch list-metrics --namespace "AndysMotors" / "CWAgent" / "AndysMotors/Negocio"
-aws logs describe-log-groups --query 'logGroups[].storedBytes'
-aws cloudwatch list-dashboards / describe-alarms]`
+| Componente | Cantidad medida en cuenta | Costo c/ Free Tier (USD) | Costo Lista Sin Free Tier (USD) |
+| :--- | :--- | :--- | :--- |
+| Series de métricas personalizadas | 17 series (`AndysMotors`, `AndysMotors/Negocio`, `CWAgent`) | USD 2,10 | USD 5,10 |
+| Logs — ingesta y almacenamiento | 9,79 MB actuales (~1,5 GB/mes proyectado en producción) | USD 0,00 | USD 0,75 |
+| Dashboards en CloudWatch | 3 dashboards (`AndysMotors-EFT-Incidente`, `Infraestructura`, `Negocio`) | USD 0,00 | USD 9,00 |
+| Alarmas estándar en CloudWatch | 3 alarmas (`AgendaSilenciosa`, `AgendaSilenciosa-EFT`, `CostoTelemetria`) | USD 0,00 | USD 0,30 |
+| Instancia EC2 Monitoreo (`t3.medium`) | 1 instancia activa 24/7 (730 horas/mes × USD 0,0416/h) | USD 30,37 | USD 30,37 |
+| **Total Mensual** | | **USD 32,47** | **USD 45,52** |
 
-| Componente | Cantidad | Costo mensual (USD) |
-|---|---|---|
-| Series de métricas personalizadas | `[PENDIENTE]` | `[PENDIENTE]` |
-| Logs — ingesta y almacenamiento | `[PENDIENTE]` | `[PENDIENTE]` |
-| Dashboards | `[PENDIENTE]` | `[PENDIENTE]` |
-| Alarmas | `[PENDIENTE]` | `[PENDIENTE]` |
-| **Total** | | **`[PENDIENTE]`** |
+Un solo incidente de 4 h 38 min costó CLP 154.843.440 (≈ USD 162.993). Mantener toda  esta plataforma de observabilidad activa durante un mes completo cuesta apenas CLP 43.244 (USD 45,52 en tarifa plena) — es decir, CLP 518.928 al año. La pérdida de un solo incidente equivale a 298 años de operación continua de esta solución de monitoreo.
 
-> Un solo incidente de 4 h 38 min costó **CLP 154.843.440**. Mantener esta arquitectura de
-> observabilidad corriendo un mes completo cuesta aproximadamente **`[PENDIENTE]`**. Bastaría con
-> que esta arquitectura evite un solo evento de esta magnitud cada varios años para justificarse
-> sobradamente.
+Dashboard de Impacto Financiero y Costos FinOps en Grafana:
 
-`[PENDIENTE: captura del Dashboard AC-3 con el panel de pérdida y el panel de costo de
-observabilidad en la misma pantalla; captura del widget AWS/Usage + Metric Math en el dashboard
-unificado de CloudWatch]`
+<img width="1839" height="815" alt="image" src="https://github.com/user-attachments/assets/7f6f1603-fe69-49bd-87ef-7d9b83b36360" />
+
+
+### Métricas Clave Monitoreadas
+* **Pérdida Financiera Acumulada (CLP):** Cálculo total del impacto económico acumulado en la ventana de tiempo.
+* **Costo Mensual Observabilidad (CLP):** Costo fijo estimado de la infraestructura de monitoreo (`43.244 CLP`).
+* **Pérdida por Agendamientos Fantasma (CLP / min):** Impacto por minuto derivado de la diferencia entre agendamientos solicitados y confirmados.
+* **Pérdida por Oportunidades Huérfanas CRM (CLP / min):** Tasa de pérdida asociada a registros no gestionados en el CRM.
+
+Dashboard de AWS:
+
+<img width="1908" height="966" alt="image" src="https://github.com/user-attachments/assets/bea675bd-24d1-4a11-8e47-5029c356aabf" />
 
 ### 4.6 Evidencias Dinámicas (GIF o video)
 
@@ -355,20 +372,6 @@ Comparar contra el **MTTD real del post-mortem: 3 h 08 min**.
 
 ---
 
-## Checklist de evidencias pendientes
-
-- [ ] Captura de `prometheus.yml` y Status > Targets en UP
-- [ ] Capturas de las 3 consultas PromQL de infraestructura
-- [ ] Dashboard AC-1 (Infraestructura) completo
-- [ ] Dashboard AC-2 (Negocio) completo
-- [ ] Captura del Log Group + Logs Insights
-- [ ] Dashboard unificado de CloudWatch completo
-- [ ] Filtro métrico, alarma, historial OK→ALARM, correo SNS
-- [ ] Taxonomía aplicada + validación en consola de cada servicio
-- [ ] Bloqueo de Tag Editor (si ocurrió)
-- [ ] Auditoría CLI de recursos etiquetados
-- [ ] Dashboard AC-3 (Costos y Pérdidas) con pérdida + costo de observabilidad
-- [ ] GIF/video de los 4 dashboards reaccionando a la simulación completa
 - [ ] Bitácora CSV de la corrida oficial
 - [ ] Tabla de tiempos de detección
 - [ ] Conclusiones redactadas
