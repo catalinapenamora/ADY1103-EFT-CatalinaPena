@@ -1,1 +1,343 @@
-# ADY1103-EFT-CatalinaPena
+# Andys Motors — Plan de mejora de observabilidad frente al incidente INC-2026-1114
+
+> Evaluación Final Transversal — ADY1103 Monitoreo y Observabilidad
+> Rol: Ingeniero de Observabilidad e Infraestructura
+
+## Declaración de uso de Inteligencia Artificial
+
+Se utilizó la herramienta **Claude (Anthropic)** con los siguientes propósitos específicos:
+
+1. Apoyo en la estructuración y redacción formal de este informe a partir de las evidencias y
+   resultados obtenidos en el laboratorio.
+2. Orientación técnica para configurar Prometheus (`prometheus.yml`), diseñar las consultas
+   PromQL, el filtro métrico y la alarma de CloudWatch, y construir el dashboard unificado.
+3. Apoyo en el diseño de la taxonomía de etiquetas FinOps y en el cálculo de la proyección
+   financiera (pérdida del post-mortem vs. costo de la observabilidad).
+
+**Prompts utilizados (síntesis):**
+- "Ayúdame a organizar la ruta de trabajo y el checklist para esta Evaluación Final Transversal."
+- "Dame el paso a paso para conectar Prometheus a la instancia del incidente y escribir 3
+  consultas PromQL orientadas a infraestructura."
+- "Ayúdame a diagnosticar por qué mi alarma no se disparó durante la simulación del incidente."
+- "Ayúdame a diseñar la taxonomía de etiquetas FinOps corregida y la proyección financiera
+  usando los datos del post-mortem."
+
+Todas las configuraciones, ejecuciones en AWS Academy Learner Lab, capturas de pantalla,
+resultados numéricos y evidencias presentadas en este informe corresponden a trabajo realizado
+directamente por el estudiante sobre su propia infraestructura.
+
+---
+
+## 1. Introducción
+
+Andys Motors es una empresa dedicada a la comercialización presencial de vehículos nuevos y
+usados, con cinco sucursales (Santiago Centro, Providencia, Maipú, Concepción y Viña del Mar).
+Su sitio web no vende directamente: permite consultar el catálogo, solicitar contacto y
+**agendar visitas**. La venta la concreta un ejecutivo comercial a través del **CRM**, y se
+formaliza mediante la **plataforma de Pagos**, que autoriza cada transacción con un proveedor
+externo.
+
+A lo largo de esta consultoría se construyó progresivamente la observabilidad de la empresa: en
+la EP1 se definieron los niveles de servicio, en la EP2 se desplegó un stack de métricas con
+Prometheus y Grafana, en la EP3 se centralizaron los logs en Amazon CloudWatch, y en la EP4 se
+auditó el costo de esa telemetría. Este informe documenta la respuesta a un incidente real que
+expuso los límites de esa arquitectura al momento en que ocurrió.
+
+---
+
+## 2. Planteamiento del problema
+
+### Resumen del incidente INC-2026-1114 ("Sábado de agendas fantasma")
+
+El sábado 14 de noviembre de 2026, durante la Feria de Usados Certificados (su campaña comercial
+más importante del semestre), Andys Motors sufrió un incidente de **Nivel 1** que se extendió
+entre las **10:12 y las 14:50** (4 h 38 min). Cuatro fallas se encadenaron sin que ninguna alerta
+se disparara:
+
+1. **`agenda_silenciosa`**: un despliegue de Agenda dejó de persistir los agendamientos, pero
+   siguió respondiendo `201 Created` en ~30 ms.
+2. **`db_lenta`**: una consulta de exportación de Marketing, sin índice, degradó la base de datos
+   primaria y agregó entre 300 y 900 ms de latencia a todas las plataformas.
+3. **`gateway_lento` / `gateway_rechazos`**: el proveedor externo de pagos se saturó, pasando de
+   ~250 ms a 3-8 s por autorización, y llegó a rechazar ~45% de las operaciones (normal: 4%).
+4. **`crm_huerfano`**: se desactivó la vinculación cliente-oportunidad para "aliviar" la base de
+   datos, dejando oportunidades sin dueño.
+
+Durante toda la ventana, **CPU, RDS, health checks y balanceador se mantuvieron en verde**. El
+incidente lo detectó la sucursal Maipú, cuando clientes llegaron con confirmaciones que no
+existían en el sistema — no una alerta automática.
+
+### Acuerdos e Indicadores de Nivel de Servicio afectados
+
+| SLI | SLO (09:00-19:00) | SLA | Observado (10:00-15:00) | Resultado |
+|---|---|---|---|---|
+| Disponibilidad técnica | ≥ 99,5% | ≥ 99,0% | 98,6% (Pagos: 85,9%) | **Incumplido** |
+| Latencia p95 — Sitio web | ≤ 2 s | ≤ 3 s | 1,9 s | Al límite |
+| Latencia p95 — Pagos | ≤ 2 s | ≤ 3 s | 7,4 s | **Incumplido** |
+| Éxito de negocio — Agenda | ≥ 99% | ≥ 98% | **0%** entre 10:12 y 14:50 | **Incumplido** |
+
+El presupuesto de error mensual de los tres SLO se consumió completo en un solo día.
+
+### Indicadores de respuesta
+
+| Indicador | Valor |
+|---|---|
+| MTTD (detección) | 3 h 08 min |
+| MTTA (declaración Nivel 1) | 15 min |
+| MTTR (restablecimiento) | 4 h 38 min |
+| Alertas automáticas disparadas | **0** |
+
+### Impacto económico
+
+**CLP 154.843.440** (≈ USD 162.993) en pérdidas directas, sin contar daño reputacional (38 reseñas
+de 1 estrella en 48 h). Desglose: 486 agendamientos perdidos, 163 oportunidades sin vincular, 229
+de 412 pagos fallidos.
+
+### Causa raíz
+
+Ausencia de observabilidad orientada al negocio. La arquitectura de monitoreo de Andys Motors
+medía infraestructura (CPU, memoria, disponibilidad del proceso), no resultados de negocio. La
+métrica `agendamientos_confirmados_total` se quedó plana desde las 10:12 mientras
+`agendamientos_solicitados_total` seguía subiendo — la señal existía, pero nadie la recolectaba.
+
+### Comportamiento anómalo simulado
+
+El script [`scripts/simular_incidente.py`](./scripts/simular_incidente.py) reproduce esta línea
+de tiempo sobre el entorno del caso, con el reloj acelerado, dejando una bitácora CSV con la hora
+real de cada evento para correlacionarla con los dashboards y alarmas.
+
+---
+
+## 3. Objetivos de la observabilidad
+
+1. Detectar en **minutos**, no en horas, la brecha entre lo que el sitio "cree" que ocurrió
+   (`agendamientos_solicitados_total`) y lo que realmente se guardó
+   (`agendamientos_confirmados_total`).
+2. Separar explícitamente la salud de **infraestructura** de la salud del **negocio**, para que
+   un incidente como `agenda_silenciosa` (infraestructura sana, negocio roto) no vuelva a pasar
+   desapercibido.
+3. Centralizar los logs de las seis plataformas para poder reconstruir, en minutos, el recorrido
+   de cualquier transacción mediante su `request_id`.
+4. Convertir una métrica de negocio en una **alarma operativa** que notifique a soporte de forma
+   automática, sin depender de que un cliente reporte el problema en una sucursal.
+5. Traducir el impacto de una falla a **pesos en tiempo real**, y contrastarlo con el costo de
+   mantener esta observabilidad activa, para justificar la inversión ante la gerencia.
+
+---
+
+## 4. Desarrollo de la solución
+
+### 4.1 Arquitectura elegida
+
+`[PENDIENTE: confirmar y justificar aquí — una sola instancia (andys-motors-ev3) para el
+entorno del caso + CloudWatch Agent, y una instancia separada (monitoreo-andys-motors) para
+Prometheus/Grafana, heredadas de la EP2/EP3. Explicar por qué se reutilizó esta arquitectura
+en vez de desplegar todo en una sola instancia t3.medium como sugiere la guía.]`
+
+### 4.2 Métricas de Infraestructura
+
+**`prometheus.yml`** (fragmento comentado):
+
+```yaml
+scrape_configs:
+  # Métricas de infraestructura del servidor que aloja el incidente (AC-1)
+  - job_name: 'node_exporter_andysmotors_ev3'
+    static_configs:
+      - targets: ['<IP_PRIVADA_ANDYS_MOTORS_EV3>:9100']
+        labels:
+          instancia: 'andys-motors-ev3'
+          entorno: 'incidente-INC-2026-1114'
+
+  # Métricas de negocio/aplicación expuestas por cada plataforma (AC-1, AC-2)
+  - job_name: 'andysmotors_stock'
+    static_configs:
+      - targets: ['<IP_PRIVADA_ANDYS_MOTORS_EV3>:8082']
+  - job_name: 'andysmotors_agenda'
+    static_configs:
+      - targets: ['<IP_PRIVADA_ANDYS_MOTORS_EV3>:8083']
+  - job_name: 'andysmotors_crm'
+    static_configs:
+      - targets: ['<IP_PRIVADA_ANDYS_MOTORS_EV3>:8084']
+  - job_name: 'andysmotors_pagos'
+    static_configs:
+      - targets: ['<IP_PRIVADA_ANDYS_MOTORS_EV3>:8085']
+  - job_name: 'andysmotors_gateway'
+    static_configs:
+      - targets: ['<IP_PRIVADA_ANDYS_MOTORS_EV3>:8086']
+```
+
+`[PENDIENTE: pegar la ruta real del archivo y una captura de Status > Targets, todos en UP]`
+
+**3 consultas PromQL de infraestructura:**
+
+1. **CPU de la instancia** (demuestra que nunca superó el 46-71% durante el incidente):
+```promql
+100 - (avg by (instance) (rate(node_cpu_seconds_total{job="node_exporter_andysmotors_ev3", mode="idle"}[2m])) * 100)
+```
+
+2. **Disponibilidad técnica por servicio** (SLI de disponibilidad, SLO ≥ 99,5%):
+```promql
+(sum by (servicio) (rate(http_requests_total{status_code!~"5.."}[2m])) / sum by (servicio) (rate(http_requests_total[2m]))) * 100
+```
+
+3. **Latencia p95 por servicio** (SLI de latencia, SLO ≤ 2 s / SLA ≤ 3 s):
+```promql
+histogram_quantile(0.95, sum by (le, servicio) (rate(http_request_duration_seconds_bucket[2m])))
+```
+
+`[PENDIENTE: capturas de las 3 consultas ejecutadas + el Dashboard AC-1 completo]`
+
+### 4.3 Instrumentación y Logs
+
+Los logs de las seis plataformas (`/var/log/andysmotors/*.log`) se centralizan en el Log Group
+`/andysmotors/evaluacion3/aplicaciones` de Amazon CloudWatch Logs.
+
+> **Nota técnica:** la instancia `andys-motors-ev3` cuenta con dos mecanismos de ingesta de logs
+> heredados de evaluaciones anteriores: el CloudWatch Agent configurado en la EP3 (apuntando a
+> `/andysmotors/plataformas`, con un stream por plataforma) y un segundo mecanismo que escribe en
+> `/andysmotors/evaluacion3/aplicaciones` (un stream único por instancia). Se identificó que este
+> segundo Log Group es el que efectivamente recibe los eventos del incidente simulado, por lo que
+> el filtro métrico y la alarma de esta evaluación se configuraron sobre él.
+
+**Consulta de Logs Insights:**
+```
+fields @timestamp, servicio, nivel, mensaje, sucursal, cliente_nombre
+| filter mensaje = "agendamiento descartado sin persistir"
+| sort @timestamp desc
+```
+
+`[PENDIENTE: captura del Log Group con su stream, y de la consulta de Logs Insights ejecutada]`
+
+### 4.4 Alarmas y Notificaciones
+
+- **Filtro métrico:** `AgendamientosDescartadosEFT`, patrón `{ $.mensaje = "agendamiento descartado sin persistir" }`, namespace `AndysMotors`.
+- **Alarma:** `AndysMotors-AgendaSilenciosa-EFT`, estadística `Sum`, período 5 min, umbral `>= 1`,
+  `treat missing data as not breaching`.
+- **Notificación:** tópico SNS `andysmotors-alertas`, con suscripción por correo confirmada.
+
+**Validación realizada:** se activó manualmente el escenario `agenda_silenciosa` con tráfico real
+durante ~3 minutos. La alarma transicionó de `OK` a `ALARM` en el ciclo de evaluación siguiente, y
+la notificación llegó correctamente al correo suscrito.
+
+`[PENDIENTE: capturas de la configuración del filtro, de la alarma, del historial OK→ALARM, y
+del correo recibido]`
+
+### 4.5 Estrategia FinOps
+
+**Taxonomía de etiquetas:**
+
+| Clave | Pregunta que responde | Valores permitidos | Convención |
+|---|---|---|---|
+| `Entorno` | ¿En qué ambiente opera? | `Produccion`, `Staging`, `Laboratorio-SRE` | PascalCase |
+| `Responsable` | ¿Qué equipo administra el recurso? | `Equipo-SRE`, `Equipo-Finanzas`, `Equipo-Desarrollo` | PascalCase con guion |
+| `CentroDeCostos` | ¿A qué partida se imputa el gasto? | `Observabilidad-Incidente-INC20261114` | PascalCase con guion |
+| `Proyecto` | ¿A qué iniciativa pertenece? | `ADY1103-EFT-AndysMotors` | Mayúsculas/guion |
+| `Plataforma` *(propia)* | ¿Qué sistema monitorea? | `Web`, `Agenda`, `CRM`, `Pagos`, `Stock`, `Gateway`, `Transversal` | PascalCase |
+
+**Aplicación y auditoría:** se etiquetaron los 6 recursos del caso (instancia del incidente,
+instancia de monitoreo, Log Group, alarma, tópico SNS y dashboard unificado de CloudWatch)
+mediante AWS CLI, y se validó en la consola de cada servicio. La auditoría vía Resource Groups
+Tagging API confirmó los 6 recursos correctamente etiquetados con `Proyecto=ADY1103-EFT-AndysMotors`.
+
+`[PENDIENTE: capturas de validación en consola (EC2, CloudWatch, SNS) + captura del bloqueo de
+Tag Editor, si ocurrió]`
+
+**Cost Allocation Tags:** se intentó agrupar el gasto real de la cuenta por la etiqueta
+`CentroDeCostos` mediante `aws ce get-cost-and-usage --group-by Type=TAG,Key=CentroDeCostos`. El
+resultado agrupó el 100% del gasto bajo la categoría vacía `CentroDeCostos$`, confirmando que,
+pese a que los recursos están correctamente etiquetados, la atribución por etiqueta requiere
+activar los Cost Allocation Tags — función restringida en cuentas vinculadas (linked account) de
+AWS Academy Learner Lab, reservada a la cuenta de pago (payer account) en una organización real.
+
+**Proyección financiera — pérdida del incidente vs. costo de la observabilidad:**
+
+Fórmula de pérdida combinada (Dashboard de Costos y Pérdidas), basada en los parámetros
+económicos de la sección 4.2 del post-mortem:
+
+```promql
+((sum(increase(agendamientos_solicitados_total[$__range])) - sum(increase(agendamientos_confirmados_total[$__range]))) * 279720)
++
+((sum(increase(oportunidades_creadas_total[$__range])) - sum(increase(oportunidades_vinculadas_total[$__range]))) * 186480)
++
+(clamp_min(sum(increase(pagos_total{resultado!="aprobado"}[$__range])) - (0.04 * sum(increase(pagos_total[$__range]))), 0) * 0.22 * 1132200)
+```
+
+Costo mensual estimado de la observabilidad (metodología EP4, precios de lista CloudWatch):
+
+`[PENDIENTE: completar la tabla con los resultados de:
+aws cloudwatch list-metrics --namespace "AndysMotors" / "CWAgent" / "AndysMotors/Negocio"
+aws logs describe-log-groups --query 'logGroups[].storedBytes'
+aws cloudwatch list-dashboards / describe-alarms]`
+
+| Componente | Cantidad | Costo mensual (USD) |
+|---|---|---|
+| Series de métricas personalizadas | `[PENDIENTE]` | `[PENDIENTE]` |
+| Logs — ingesta y almacenamiento | `[PENDIENTE]` | `[PENDIENTE]` |
+| Dashboards | `[PENDIENTE]` | `[PENDIENTE]` |
+| Alarmas | `[PENDIENTE]` | `[PENDIENTE]` |
+| **Total** | | **`[PENDIENTE]`** |
+
+> Un solo incidente de 4 h 38 min costó **CLP 154.843.440**. Mantener esta arquitectura de
+> observabilidad corriendo un mes completo cuesta aproximadamente **`[PENDIENTE]`**. Bastaría con
+> que esta arquitectura evite un solo evento de esta magnitud cada varios años para justificarse
+> sobradamente.
+
+`[PENDIENTE: captura del Dashboard AC-3 con el panel de pérdida y el panel de costo de
+observabilidad en la misma pantalla; captura del widget AWS/Usage + Metric Math en el dashboard
+unificado de CloudWatch]`
+
+### 4.6 Evidencias Dinámicas (GIF o video)
+
+`[PENDIENTE: grabar la corrida completa de `simular_incidente.py` con los 3 dashboards de
+Grafana + el dashboard de CloudWatch abiertos, en auto-refresh. Capturar antes/durante/después
+de al menos una falla. Adjuntar en evidencias/ y enlazar aquí.]`
+
+- Dashboard de Infraestructura: `[PENDIENTE: enlace al GIF/video]`
+- Dashboard de Negocio: `[PENDIENTE: enlace al GIF/video]`
+- Dashboard de Costos y Pérdidas: `[PENDIENTE: enlace al GIF/video]`
+- Dashboard unificado de CloudWatch: `[PENDIENTE: enlace al GIF/video]`
+
+### 4.7 Tiempos de detección (bitácora vs. tu solución)
+
+`[PENDIENTE: una vez corrida la simulación completa, completar esta tabla usando la
+hora_real_local de la bitácora CSV y la hora en que la alarma pasó a ALARM o el dashboard
+reflejó el cambio]`
+
+| Escenario | Hora activación (bitácora) | Hora de detección (alarma/dashboard) | Tiempo de detección |
+|---|---|---|---|
+| `agenda_silenciosa` | `[PENDIENTE]` | `[PENDIENTE]` | `[PENDIENTE]` |
+
+Comparar contra el **MTTD real del post-mortem: 3 h 08 min**.
+
+---
+
+## 5. Conclusiones
+
+`[PENDIENTE: redactar una vez completada la simulación grabada, respondiendo:
+- ¿Cómo la arquitectura implementada habría detectado "agenda_silenciosa" en minutos en vez de
+  3 h 08 min?
+- ¿Qué habría cambiado en el impacto económico (CLP 154.843.440) si la detección hubiera sido
+  casi inmediata?
+- ¿Qué limitaciones quedaron (ej. duplicidad de Log Groups entre EP3 y EFT, restricción de
+  Cost Allocation Tags en Learner Lab) y cómo se resolverían en una cuenta de producción real?]`
+
+---
+
+## Checklist de evidencias pendientes
+
+- [ ] Captura de `prometheus.yml` y Status > Targets en UP
+- [ ] Capturas de las 3 consultas PromQL de infraestructura
+- [ ] Dashboard AC-1 (Infraestructura) completo
+- [ ] Dashboard AC-2 (Negocio) completo
+- [ ] Captura del Log Group + Logs Insights
+- [ ] Dashboard unificado de CloudWatch completo
+- [ ] Filtro métrico, alarma, historial OK→ALARM, correo SNS
+- [ ] Taxonomía aplicada + validación en consola de cada servicio
+- [ ] Bloqueo de Tag Editor (si ocurrió)
+- [ ] Auditoría CLI de recursos etiquetados
+- [ ] Dashboard AC-3 (Costos y Pérdidas) con pérdida + costo de observabilidad
+- [ ] GIF/video de los 4 dashboards reaccionando a la simulación completa
+- [ ] Bitácora CSV de la corrida oficial
+- [ ] Tabla de tiempos de detección
+- [ ] Conclusiones redactadas
+- [ ] Presentación ejecutiva (.pptx/.pdf, 10-15 min, sin texto de guion en láminas)
