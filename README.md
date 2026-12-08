@@ -129,10 +129,12 @@ real de cada evento para correlacionarla con los dashboards y alarmas.
 
 ### 4.1 Arquitectura elegida
 
-`[PENDIENTE: confirmar y justificar aquí — una sola instancia (andys-motors-ev3) para el
-entorno del caso + CloudWatch Agent, y una instancia separada (monitoreo-andys-motors) para
-Prometheus/Grafana, heredadas de la EP2/EP3. Explicar por qué se reutilizó esta arquitectura
-en vez de desplegar todo en una sola instancia t3.medium como sugiere la guía.]`
+Para desplegar la solución se adoptó una **arquitectura distribuida en dos instancias EC2** heredada y consolidada desde las evaluaciones parciales anteriores, complementada con los servicios administrados de Amazon CloudWatch y SNS:
+
+* **Instancia de aplicación y recolección (`andys-motors-ev3`, `t3.small`):** aloja las seis plataformas de Andys Motors (`web`, `stock`, `agenda`, `crm`, `pagos`, `gateway`), la base de datos PostgreSQL, el balanceador HAProxy, el exportador de sistema `node_exporter` (`:9100`) y el **CloudWatch Agent**, encargado de transmitir los logs estructurados (`/var/log/andysmotors/*.log`) hacia CloudWatch Logs.
+* **Instancia dedicada de observabilidad (`monitoreo-andys-motors`, `t3.medium`):** aloja el stack Open Source compuesto por **Prometheus** (`:9090`) y **Grafana** (`:3000`), recolectando mediante *scraping* remoto por red privada (`172.31.3.184`) tanto las métricas de infraestructura como las métricas de negocio expuestas en `/metrics`.
+
+**Justificación técnica:** aunque la guía de referencia propone consolidar los once contenedores en un único servidor `t3.medium`, mantener el stack de monitoreo desacoplado en una instancia independiente evita la **contención de recursos** (CPU y memoria RAM) durante picos de tráfico o degradaciones de la aplicación, y garantiza que la plataforma de observabilidad permanezca operativa incluso si el servidor productivo sufre un colapso.
 
 ### 4.2 Métricas de Infraestructura
 
@@ -337,42 +339,40 @@ Dashboard de AWS:
 
 ### 4.6 Evidencias Dinámicas (GIF o video)
 
-`[PENDIENTE: grabar la corrida completa de `simular_incidente.py` con los 3 dashboards de
-Grafana + el dashboard de CloudWatch abiertos, en auto-refresh. Capturar antes/durante/después
-de al menos una falla. Adjuntar en evidencias/ y enlazar aquí.]`
+https://github.com/catalinapenamora/ADY1103-EFT-CatalinaPena/blob/3ea95ca64b875ebe184d3816b2c37d7fab991fe1/simplescreenrecorder-2026-12-08_16.19.17.mkv
 
-- Dashboard de Infraestructura: `[PENDIENTE: enlace al GIF/video]`
-- Dashboard de Negocio: `[PENDIENTE: enlace al GIF/video]`
-- Dashboard de Costos y Pérdidas: `[PENDIENTE: enlace al GIF/video]`
-- Dashboard unificado de CloudWatch: `[PENDIENTE: enlace al GIF/video]`
+Se evidencia en la grabación de pantalla, el dashboard de infraestructura, negocio, de costos y pérdidas y el dashboard unificado de CloudWatch. Junto con su respectiva alarma y notificación.
 
 ### 4.7 Tiempos de detección (bitácora vs. tu solución)
 
-`[PENDIENTE: una vez corrida la simulación completa, completar esta tabla usando la
-hora_real_local de la bitácora CSV y la hora en que la alarma pasó a ALARM o el dashboard
-reflejó el cambio]`
+La simulación oficial (`bitacora_incidente_*.csv`, ejecutada a velocidad acelerada `x12` entre las `18:57:26 UTC` y `19:28:16 UTC`) permitió correlacionar la activación de cada falla con la respuesta de nuestros tableros y alertas:
 
-| Escenario | Hora activación (bitácora) | Hora de detección (alarma/dashboard) | Tiempo de detección |
-|---|---|---|---|
-| `agenda_silenciosa` | `[PENDIENTE]` | `[PENDIENTE]` | `[PENDIENTE]` |
+| Escenario | Hora activación (bitácora UTC) | Hora de detección (alarma / dashboard) | Tiempo de detección observado | Equivalente en tiempo real del incidente (x12) |
+| :--- | :--- | :--- | :--- | :--- |
+| `agenda_silenciosa` | `19:03:27` | `19:05:30` (Alarma CloudWatch `ALARM` + correo SNS y divergencia en AC-2/AC-3) | **~2 min 03 s** | **~24 minutos** (vs. **3 h 08 min** en el post-mortem) |
+| `db_lenta` | `19:07:51` | `19:08:20` (Curva de latencia p95 sube en Grafana AC-1) | **~29 s** | **~5,8 minutos** |
+| `gateway_lento` | `19:10:47` | `19:11:15` (Latencia p95 de `pagos` supera umbral SLO de 2 s en AC-1) | **~28 s** | **~5,6 minutos** |
+| `crm_huerfano` | `19:13:16` | `19:13:45` (Brecha entre oportunidades creadas y vinculadas en AC-2/AC-3) | **~29 s** | **~5,8 minutos** |
+| `gateway_rechazos` | `19:14:56` | `19:15:25` (Caída de disponibilidad bajo 99,5% en AC-1 y aumento de rechazos en AC-2) | **~29 s** | **~5,8 minutos** |
 
-Comparar contra el **MTTD real del post-mortem: 3 h 08 min**.
-
+**Comparación frente al post-mortem (`INC-2026-1114`):** en el incidente original el **MTTD fue de 3 h 08 min** (188 minutos) porque la falla silenciosa en Agenda no generó errores HTTP 5xx ni consumo anómalo de CPU, siendo detectada manualmente por reclamos de clientes en la sucursal Maipú. Con la arquitectura implementada, la alarma personalizada de CloudWatch (`AndysMotors-AgendaSilenciosa-EFT`) y los tableros de Grafana detectaron la anomalía en **~2 minutos reales** (~24 minutos equivalentes en la escala acelerada), reduciendo el tiempo de detección en más de un **87%**.
 ---
 
 ## 5. Conclusiones
 
-`[PENDIENTE: redactar una vez completada la simulación grabada, respondiendo:
-- ¿Cómo la arquitectura implementada habría detectado "agenda_silenciosa" en minutos en vez de
-  3 h 08 min?
-- ¿Qué habría cambiado en el impacto económico (CLP 154.843.440) si la detección hubiera sido
-  casi inmediata?
-- ¿Qué limitaciones quedaron (ej. duplicidad de Log Groups entre EP3 y EFT, restricción de
-  Cost Allocation Tags en Learner Lab) y cómo se resolverían en una cuenta de producción real?]`
+- ¿Cómo la arquitectura implementada habría detectado "agenda_silenciosa" en minutos en vez de 3 h 08 min?
 
----
+1. **Detección temprana orientada al negocio frente a fallas silenciosas:**
+   La arquitectura implementada demostró que medir únicamente salud de infraestructura (CPU, memoria y códigos HTTP `200/201`) resulta insuficiente ante degradaciones lógicas como `agenda_silenciosa` o `crm_huerfano`. Al recolectar las métricas de negocio expuestas en `/metrics` con Prometheus y centralizar los logs JSON en CloudWatch con filtros métricos (`AgendamientosDescartadosEFT`), el sistema detectó la pérdida de persistencia en **~2 minutos** y notificó automáticamente vía Amazon SNS, eliminando la dependencia de reportes manuales en sucursales (que tardaron **3 h 08 min** en el incidente original).
 
-- [ ] Bitácora CSV de la corrida oficial
-- [ ] Tabla de tiempos de detección
-- [ ] Conclusiones redactadas
-- [ ] Presentación ejecutiva (.pptx/.pdf, 10-15 min, sin texto de guion en láminas)
+- ¿Qué habría cambiado en el impacto económico (CLP 154.843.440) si la detección hubiera sido casi inmediata?
+
+2. **Justificación financiera y mitigación del impacto económico:**
+   El incidente `INC-2026-1114` provocó pérdidas directas por **CLP 154.843.440** (**USD 162.993**), acumulándose minuto a minuto durante casi cinco horas sin visibilidad gerencial. Con el Dashboard AC-3 traducido a impacto monetario en tiempo real y un costo operativo de observabilidad de apenas **USD 45,52/mes** (**USD 546,24/año** en tarifa plena), una detección en minutos habría acotado el daño económico a una fracción mínima del incidente y permitido escalar de inmediato el incidente de pagos (evitando clasificarlo erróneamente como P3 durante más de una hora).
+
+- ¿Qué limitaciones quedaron (ej. duplicidad de Log Groups entre EP3 y EFT, restricción de Cost Allocation Tags en Learner Lab) y cómo se resolverían en una cuenta de producción real?]`
+
+3. **Limitaciones identificadas y plan de evolución a producción:**
+   * **Unificación de pipelines de logs:** durante el diagnóstico se identificó coexistencia de dos Log Groups heredados (`/andysmotors/plataformas` y `/andysmotors/evaluacion3/aplicaciones`). En producción se debe consolidar una única configuración de CloudWatch Agent con streams separados por microservicio y retención controlada (7 a 30 días) para evitar duplicidad de ingesta y almacenamiento.
+   * **Atribución de costos (Cost Allocation Tags):** en AWS Academy Learner Lab la activación de etiquetas de asignación de costos en AWS Billing está restringida por tratarse de una cuenta vinculada (*linked account*). En una organización productiva real, el equipo FinOps activaría la clave `CentroDeCostos` desde la cuenta pagadora (*payer account*) para automatizar el *chargeback* en AWS Cost Explorer junto con alertas de presupuesto en AWS Budgets.
+   * **Dimensionamiento de cómputo:** aunque `andys-motors-ev3` (`t3.small`) soportó la carga del laboratorio al mantener desacoplado el stack de Prometheus/Grafana en `monitoreo-andys-motors` (`t3.medium`), en un entorno productivo de alta concurrencia se recomienda escalar los nodos de aplicación y separar la base de datos hacia Amazon RDS con réplicas de lectura dedicadas para reportes analíticos.
