@@ -165,8 +165,10 @@ scrape_configs:
     static_configs:
       - targets: ['<IP_PRIVADA_ANDYS_MOTORS_EV3>:8086']
 ```
+<img width="1881" height="994" alt="image" src="https://github.com/user-attachments/assets/80f074ca-e429-40d1-934b-e96883e7dfbf" />
+<img width="1880" height="916" alt="image" src="https://github.com/user-attachments/assets/6cddbf8b-cb71-4be2-98de-55e489a699c4" />
 
-`[PENDIENTE: pegar la ruta real del archivo y una captura de Status > Targets, todos en UP]`
+
 
 **3 consultas PromQL de infraestructura:**
 
