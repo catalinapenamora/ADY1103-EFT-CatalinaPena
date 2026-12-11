@@ -28,6 +28,13 @@ directamente por el estudiante sobre su propia infraestructura.
 
 ---
 
+## Tabla de contenidos
+1. [Introducción](#1-introducción)
+2. [Planteamiento del problema](#2-planteamiento-del-problema)
+3. [Objetivos de la observabilidad](#3-objetivos-de-la-observabilidad)
+4. [Desarrollo de la solución](#4-desarrollo-de-la-solución)
+5. [Conclusiones](#5-conclusiones)
+
 ## 1. Introducción
 
 Andys Motors es una empresa dedicada a la comercialización presencial de vehículos nuevos y
@@ -141,31 +148,57 @@ Para desplegar la solución se adoptó una **arquitectura distribuida en dos ins
 **`prometheus.yml`** (fragmento comentado):
 
 ```yaml
+# prometheus.yml - AndysMotors EFT
+global:
+  scrape_interval: 15s     
+  evaluation_interval: 15s   
+
 scrape_configs:
-  # Métricas de infraestructura del servidor que aloja el incidente (AC-1)
+  # ==========================================
+  # 1. MONITOREO LOCAL DEL STACK DE OBSERVABILIDAD
+  # ==========================================
+  - job_name: "prometheus"
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  - job_name: "node-exporter"
+    static_configs:
+      - targets: ["node-exporter:9100"]
+
+  # ==========================================
+  # 2. INSTANCIA DEL INCIDENTE (andys-motors-ev3)
+  # ==========================================
+  # Métricas de infraestructura del servidor (AC-1)
   - job_name: 'node_exporter_andysmotors_ev3'
     static_configs:
-      - targets: ['<IP_PRIVADA_ANDYS_MOTORS_EV3>:9100']
+      - targets: ['172.31.3.184:9100']
         labels:
           instancia: 'andys-motors-ev3'
           entorno: 'incidente-INC-2026-1114'
 
-  # Métricas de negocio/aplicación expuestas por cada plataforma (AC-1, AC-2)
+  # Métricas de aplicación y negocio por plataforma (AC-1, AC-2)
+  # Nota: No se define label 'plataforma' porque cada app ya expone la etiqueta 'servicio' en /metrics
+  - job_name: 'andysmotors_web'
+    static_configs:
+      - targets: ['172.31.3.184:8081']
   - job_name: 'andysmotors_stock'
     static_configs:
-      - targets: ['<IP_PRIVADA_ANDYS_MOTORS_EV3>:8082']
+      - targets: ['172.31.3.184:8082']
   - job_name: 'andysmotors_agenda'
     static_configs:
-      - targets: ['<IP_PRIVADA_ANDYS_MOTORS_EV3>:8083']
+      - targets: ['172.31.3.184:8083']
   - job_name: 'andysmotors_crm'
     static_configs:
-      - targets: ['<IP_PRIVADA_ANDYS_MOTORS_EV3>:8084']
+      - targets: ['172.31.3.184:8084']
   - job_name: 'andysmotors_pagos'
     static_configs:
-      - targets: ['<IP_PRIVADA_ANDYS_MOTORS_EV3>:8085']
+      - targets: ['172.31.3.184:8085']
   - job_name: 'andysmotors_gateway'
     static_configs:
-      - targets: ['<IP_PRIVADA_ANDYS_MOTORS_EV3>:8086']
+      - targets: ['172.31.3.184:8086']
+  - job_name: 'andysmotors_haproxy'
+    static_configs:
+      - targets: ['172.31.3.184:8404']
 ```
 <img width="1881" height="994" alt="image" src="https://github.com/user-attachments/assets/80f074ca-e429-40d1-934b-e96883e7dfbf" />
 <img width="1880" height="916" alt="image" src="https://github.com/user-attachments/assets/6cddbf8b-cb71-4be2-98de-55e489a699c4" />
@@ -348,7 +381,8 @@ Dashboard de AWS:
 
 ### 4.6 Evidencias Dinámicas (GIF o video)
 
-https://github.com/catalinapenamora/ADY1103-EFT-CatalinaPena/blob/3ea95ca64b875ebe184d3816b2c37d7fab991fe1/simplescreenrecorder-2026-12-08_16.19.17.mkv
+* **Grabación completa de los dashboards (AC-1, AC-2, AC-3 y CloudWatch Unificado):** [`simplescreenrecorder-2026-12-08_16.19.17.mkv`](./simplescreenrecorder-2026-12-08_16.19.17.mkv)
+* **Bitácora oficial generada por el simulador:** [`evidencias/bitacora_incidente_20261208-185726.csv`](./evidencias/bitacora_incidente_20261208-185726.csv)
 
 Se evidencia en la grabación de pantalla, el dashboard de infraestructura, negocio, de costos y pérdidas y el dashboard unificado de CloudWatch. Junto con su respectiva alarma y notificación.
 
@@ -379,7 +413,7 @@ La simulación oficial (`bitacora_incidente_*.csv`, ejecutada a velocidad aceler
 2. **Justificación financiera y mitigación del impacto económico:**
    El incidente `INC-2026-1114` provocó pérdidas directas por **CLP 154.843.440** (**USD 162.993**), acumulándose minuto a minuto durante casi cinco horas sin visibilidad gerencial. Con el Dashboard AC-3 traducido a impacto monetario en tiempo real y un costo operativo de observabilidad de apenas **USD 45,52/mes** (**USD 546,24/año** en tarifa plena), una detección en minutos habría acotado el daño económico a una fracción mínima del incidente y permitido escalar de inmediato el incidente de pagos (evitando clasificarlo erróneamente como P3 durante más de una hora).
 
-- ¿Qué limitaciones quedaron (ej. duplicidad de Log Groups entre EP3 y EFT, restricción de Cost Allocation Tags en Learner Lab) y cómo se resolverían en una cuenta de producción real?]`
+- ¿Qué limitaciones quedaron (ej. duplicidad de Log Groups entre EP3 y EFT, restricción de Cost Allocation Tags en Learner Lab) y cómo se resolverían en una cuenta de producción real?
 
 3. **Limitaciones identificadas y plan de evolución a producción:**
    * **Unificación de pipelines de logs:** durante el diagnóstico se identificó coexistencia de dos Log Groups heredados (`/andysmotors/plataformas` y `/andysmotors/evaluacion3/aplicaciones`). En producción se debe consolidar una única configuración de CloudWatch Agent con streams separados por microservicio y retención controlada (7 a 30 días) para evitar duplicidad de ingesta y almacenamiento.
