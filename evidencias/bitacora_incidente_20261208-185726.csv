@@ -1,0 +1,17 @@
+hora_real_local,hora_real_utc,segundos_desde_inicio,hora_incidente,tipo,escenario,accion,descripcion,resultado
+2026-12-08 18:57:26,2026-12-08T18:57:26Z,0,09:00,hito,,,Abren las sucursales. Comienza la Feria de Usados Certificados,
+2026-12-08 19:03:27,2026-12-08T19:03:27Z,360,10:12,escenario,agenda_silenciosa,ON,Despliegue de Agenda 2.3.0: responde 201 sin guardar,agenda=ok
+2026-12-08 19:04:57,2026-12-08T19:04:57Z,451,10:30,trafico,,,Correo masivo de la campana: el trafico sube,+9 req/s. Log: trafico_campana_20261208-185726.log
+2026-12-08 19:07:51,2026-12-08T19:07:51Z,625,11:05,escenario,db_lenta,ON,Reporte de Marketing sin indice en la BD primaria,stock=ok agenda=ok crm=ok pagos=ok
+2026-12-08 19:10:47,2026-12-08T19:10:47Z,800,11:40,escenario,gateway_lento,ON,El proveedor externo de pagos se satura,gateway=ok
+2026-12-08 19:13:16,2026-12-08T19:13:16Z,950,12:10,escenario,crm_huerfano,ON,Se desactiva la vinculacion cliente-oportunidad,crm=ok
+2026-12-08 19:14:56,2026-12-08T19:14:56Z,1050,12:30,escenario,gateway_rechazos,ON,El antifraude del proveedor rechaza ~45%,gateway=ok
+2026-12-08 19:16:11,2026-12-08T19:16:11Z,1125,12:45,hito,,,Las cajas reportan pagos lentos. Ticket P3 sin escalar,
+2026-12-08 19:19:07,2026-12-08T19:19:07Z,1300,13:20,hito,,,DETECCION: la sucursal Maipu reporta clientes sin agenda,
+2026-12-08 19:20:21,2026-12-08T19:20:21Z,1375,13:35,hito,,,Se declara Nivel 1 y se abre la sala de crisis,
+2026-12-08 19:21:36,2026-12-08T19:21:36Z,1450,13:50,escenario,db_lenta,OFF,Se cancela el reporte de Marketing,stock=ok agenda=ok crm=ok pagos=ok
+2026-12-08 19:22:51,2026-12-08T19:22:51Z,1525,14:05,escenario,gateway_lento,OFF,El proveedor redistribuye su carga,gateway=ok
+2026-12-08 19:24:07,2026-12-08T19:24:07Z,1600,14:20,escenario,gateway_rechazos,OFF,El proveedor ajusta su regla antifraude,gateway=ok
+2026-12-08 19:25:22,2026-12-08T19:25:22Z,1675,14:35,escenario,crm_huerfano,OFF,Se reactiva la vinculacion del CRM,crm=ok
+2026-12-08 19:26:37,2026-12-08T19:26:37Z,1750,14:50,escenario,agenda_silenciosa,OFF,Rollback de Agenda a 2.2.4,agenda=ok
+2026-12-08 19:28:16,2026-12-08T19:28:16Z,1850,15:10,hito,,,Cierre del incidente,
