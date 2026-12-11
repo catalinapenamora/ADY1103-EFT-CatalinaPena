@@ -1,11 +1,11 @@
-# prometheus.yml - AndysMotors
+# prometheus.yml - AndysMotors EFT
 global:
-  scrape_interval: 15s        # cada cuánto se recolectan las métricas
-  evaluation_interval: 15s    # cada cuánto se evalúan reglas
+  scrape_interval: 15s        # Frecuencia de recolección alineada con resolución de SLO
+  evaluation_interval: 15s    # Frecuencia de evaluación de reglas
 
 scrape_configs:
   # ==========================================
-  # 1. MONITOREO LOCAL (Se mantiene)
+  # 1. MONITOREO LOCAL DEL STACK DE OBSERVABILIDAD
   # ==========================================
   - job_name: "prometheus"
     static_configs:
@@ -16,37 +16,9 @@ scrape_configs:
       - targets: ["node-exporter:9100"]
 
   # ==========================================
-  # 2. CONFIGURACIÓN ANTERIOR EP2 (Comentada)
+  # 2. INSTANCIA DEL INCIDENTE (andys-motors-ev3)
   # ==========================================
-  # - job_name: "andysmotors-plataformas"
-  #   metrics_path: /metrics
-  #   static_configs:
-  #     - targets: ["172.31.16.206:8081"]
-  #       labels:
-  #         plataforma: "web"
-  #     - targets: ["172.31.16.205:8082"]
-  #       labels:
-  #         plataforma: "stock"
-  #     - targets: ["172.31.16.200:8083"]
-  #       labels:
-  #         plataforma: "agenda"
-  #     - targets: ["172.31.16.202:8084"]
-  #       labels:
-  #         plataforma: "crm"
-  #     - targets: ["172.31.16.204:8085"]
-  #       labels:
-  #         plataforma: "pagos"
-
-  # - job_name: "haproxy-borde"
-  #   static_configs:
-  #     - targets: ["172.31.16.201:8404"]
-  #       labels:
-  #         plataforma: "borde"
-
-  # ==========================================
-  # 3. NUEVA INSTANCIA EFT (Ex EV3)
-  # ==========================================
-  # Métricas de infraestructura del servidor que aloja el incidente (AC-1)
+  # Métricas de infraestructura del servidor (AC-1)
   - job_name: 'node_exporter_andysmotors_ev3'
     static_configs:
       - targets: ['172.31.3.184:9100']
@@ -54,33 +26,32 @@ scrape_configs:
           instancia: 'andys-motors-ev3'
           entorno: 'incidente-INC-2026-1114'
 
-  # Métricas de negocio/aplicación expuestas por cada plataforma (AC-1, AC-2)
+  # Métricas de aplicación y negocio por plataforma (AC-1, AC-2)
+  # Nota: No se define label 'plataforma' porque cada app ya expone la etiqueta 'servicio' en /metrics
+  - job_name: 'andysmotors_web'
+    static_configs:
+      - targets: ['172.31.3.184:8081']
+
   - job_name: 'andysmotors_stock'
     static_configs:
       - targets: ['172.31.3.184:8082']
-        labels:
-          plataforma: 'stock'
 
   - job_name: 'andysmotors_agenda'
     static_configs:
       - targets: ['172.31.3.184:8083']
-        labels:
-          plataforma: 'agenda'
 
   - job_name: 'andysmotors_crm'
     static_configs:
       - targets: ['172.31.3.184:8084']
-        labels:
-          plataforma: 'crm'
 
   - job_name: 'andysmotors_pagos'
     static_configs:
       - targets: ['172.31.3.184:8085']
-        labels:
-          plataforma: 'pagos'
 
   - job_name: 'andysmotors_gateway'
     static_configs:
       - targets: ['172.31.3.184:8086']
-        labels:
-          plataforma: 'gateway'
+
+  - job_name: 'andysmotors_haproxy'
+    static_configs:
+      - targets: ['172.31.3.184:8404']
