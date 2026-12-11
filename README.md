@@ -298,6 +298,15 @@ AWS Academy Learner Lab, reservada a la cuenta de pago (payer account) en una or
 
 **Proyección financiera — pérdida del incidente vs. costo de la observabilidad:**
 
+> **Nota metodológica — Exposición bruta en tiempo real vs. pérdida neta del post-mortem:**
+> El panel de **Pérdida Financiera Acumulada** en Grafana mide la **exposición bruta en tiempo real** (el 100% de las operaciones afectadas en el momento en que ocurren), ya que durante una crisis en curso es imposible saber qué porcentaje de clientes podrá rescatarse días después. En contraste, la cifra final del post-mortem (**CLP 154.843.440** / ≈ USD 162.993) corresponde a una reconstrucción posterior tras ejecutar la campaña de recontacto comercial e incorporar los costos operativos de respuesta:
+>
+> | Cifra | Qué mide | Cómo se calcula |
+> | :--- | :--- | :--- |
+> | **Pérdida bruta** *(dashboard en vivo)* | El 100% de las transacciones perdidas durante la ventana del incidente, sin descontar recuperaciones posteriores (exposición máxima de riesgo en tiempo real). | `(solicitados - confirmados) × 279.720 + ...` *(fórmula PromQL del panel AC-3, equivalente a **≈ CLP 219,5M** con los volúmenes totales del post-mortem)* |
+> | **Pérdida neta de ventas** *(post-mortem)* | Solo el negocio que no se logró rescatar tras la campaña de recontacto: 272 de 486 agendamientos (44% recuperado) y 65 de 163 oportunidades (60% recuperado). | **CLP 141.418.440** |
+> | **Impacto directo total** *(cifra final reportada)* | La pérdida neta de ventas más los costos operativos extraordinarios de la crisis (sala de crisis, campaña de recontacto y compensaciones = **CLP 13.425.000**). | `141.418.440 + 13.425.000` = **CLP 154.843.440** |
+
 Fórmula de pérdida combinada (Dashboard de Costos y Pérdidas), basada en los parámetros
 económicos de la sección 4.2 del post-mortem:
 
