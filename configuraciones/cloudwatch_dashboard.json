@@ -1,0 +1,78 @@
+{
+    "widgets": [
+        {
+            "type": "text",
+            "x": 0,
+            "y": 0,
+            "width": 17,
+            "height": 3,
+            "properties": {
+                "markdown": "# AndysMotors - Dashboard Unificado del Incidente INC-2026-1114\nCentraliza logs y métricas de negocio para correlacionar la falla \"agenda_silenciosa\" con su impacto real."
+            }
+        },
+        {
+            "type": "metric",
+            "x": 0,
+            "y": 3,
+            "width": 11,
+            "height": 6,
+            "properties": {
+                "metrics": [
+                    [ "AndysMotors", "AgendamientosDescartadosEFT" ]
+                ],
+                "view": "timeSeries",
+                "stacked": false,
+                "region": "us-east-1",
+                "stat": "Sum",
+                "period": 300,
+                "title": "Agendamientos descartados (en tiempo real)"
+            }
+        },
+        {
+            "type": "alarm",
+            "x": 17,
+            "y": 0,
+            "width": 7,
+            "height": 3,
+            "properties": {
+                "title": "Estado de la alarma",
+                "alarms": [
+                    "arn:aws:cloudwatch:us-east-1:275561147478:alarm:AndysMotors-AgendaSilenciosa-EFT"
+                ]
+            }
+        },
+        {
+            "type": "log",
+            "x": 0,
+            "y": 9,
+            "width": 24,
+            "height": 6,
+            "properties": {
+                "query": "SOURCE \"/andysmotors/evaluacion3/aplicaciones\" |\nfields @timestamp, servicio, nivel, mensaje, sucursal, cliente_nombre\n| filter mensaje = \"agendamiento descartado sin persistir\"\n| sort @timestamp desc",
+                "region": "us-east-1",
+                "stacked": false,
+                "view": "table",
+                "title": "Últimos agendamientos descartados"
+            }
+        },
+        {
+            "type": "metric",
+            "x": 11,
+            "y": 3,
+            "width": 13,
+            "height": 6,
+            "properties": {
+                "metrics": [
+                    [ { "expression": "m1 * 0.00001", "label": "Costo API (USD)", "id": "e1", "region": "us-east-1", "yAxis": "left" } ],
+                    [ "AWS/Usage", "CallCount", "Type", "API", "Resource", "PutMetricData", "Service", "CloudWatch", "Class", "None", { "id": "m1", "stat": "Sum", "period": 3600, "region": "us-east-1", "visible": false } ]
+                ],
+                "view": "timeSeries",
+                "stacked": false,
+                "region": "us-east-1",
+                "stat": "Average",
+                "period": 300,
+                "title": "Costo Estimado API PutMetricData (USD)"
+            }
+        }
+    ]
+}
